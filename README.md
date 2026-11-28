@@ -1,89 +1,42 @@
-# Bot Happy: flujo real de prueba en WhatsApp
+﻿# Bot Happy para WhatsApp
 
-FastAPI recibe los webhooks firmados de Meta, responde por WhatsApp Cloud API y guarda registros en MongoDB. No hay página de simulación ni modo dry-run. Escribe **hola** al número del bot para comenzar.
+Este proyecto es un prototipo de integración con WhatsApp Cloud API para la práctica de Happy Pay. Recibe los eventos de Meta en `/webhook`, responde en el chat y guarda un registro por mensaje en MongoDB.
 
-## Recorrido completo
-
-1. **Hola**: recibe un menú con tres botones: Iniciar recorrido, Ver opciones y Mi resumen.
-2. **Ver opciones**: abre una lista real para elegir qué tipo de mensaje probar.
-3. **Iniciar recorrido**: solicita ubicación con el selector nativo de WhatsApp.
-4. **Comparte tu ubicación**: guarda coordenadas, nombre/dirección si existen y enlace de Google Maps. Responde con el enlace y pide una nota de voz.
-5. **Envía una nota de voz**: descarga temporalmente el audio, lo convierte con FFmpeg y lo transcribe con Groq. Guarda y devuelve el texto reconocido, y pide una foto.
-6. **Envía una foto**: guarda metadatos y devuelve la misma imagen por su ID de Meta; el pie pide un video.
-7. **Envía un video**: devuelve el mismo video; el pie pide un documento.
-8. **Envía un documento**: devuelve el mismo documento, incluyendo su nombre si existe; el pie indica escribir enlace.
-9. **Escribe enlace**: recibe un botón con una URL HTTPS. Ábrelo y regresa al chat. El enlace no realiza pagos y su apertura no genera una selección para el webhook.
-10. **Escribe mapa**: recibe un punto de prueba en Quito como mensaje nativo de ubicación. No se calcula el servicio más cercano.
-11. **Escribe plantilla**: envía una plantilla real configurada y aprobada en tu cuenta de Meta. Si falta configuración, explica qué variable completar.
-12. **Escribe resumen**: muestra cantidades de mensajes guardados de tu propio número, incluyendo pruebas anteriores.
-
-Puedes escribir **menú** en cualquier momento, o **opciones** para abrir la lista. También funcionan los comandos ubicación, audio, foto, video y documento. Cada mensaje se procesa de forma independiente: puedes saltar pasos o repetirlos. El recorrido se guía mediante respuestas; no impone una máquina de estados ni agrupa los datos en casos.
-
-Los envíos y la transcripción son reales y pueden consumir las cuotas de tus proveedores. No hay consultas de saldo, cobros ni transacciones financieras implementadas.
+El recorrido sirve para probar y reutilizar el código de mensajes, botones, listas, ubicaciones, notas de voz, archivos y plantillas. La consulta de cuotas o saldos de clientes queda para una siguiente etapa que requiere integrar los datos y las reglas de negocio de Happy Pay.
 
 ## Configuración
 
-Conserva tu `.env`. Usa `.env.example` como referencia sin reemplazar tus credenciales:
+1. Usa la guía de Meta para obtener las credenciales y los identificadores de WhatsApp.
+2. Completa las variables con los nombres de [`.env.example`](.env.example). Si ejecutas el bot en tu equipo, crea un archivo `.env` en la raíz del proyecto. Si lo despliegas en Render, agrega las variables en la configuración del servicio y usa el Dockerfile del proyecto.
+3. Configura MongoDB con `MONGODB_URI` y `MONGODB_DB_NAME`. Para probar las notas de voz, agrega `GROQ_API_KEY`. Docker incluye FFmpeg. Si arrancas con Python, instala FFmpeg en tu equipo.
+4. En Meta, registra la URL HTTPS del servicio terminada en `/webhook`, usa el mismo `VERIFY_TOKEN` y suscribe el evento `messages`. Si usas un número de prueba de Meta, agrega tu teléfono como destinatario autorizado.
 
-- `VERIFY_TOKEN`: token de verificación del webhook en Meta.
-- `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`: credenciales de envío.
-- `WHATSAPP_APP_SECRET`: secreto de la aplicación para validar la firma de los POST.
-- `WHATSAPP_API_VERSION`: versión habilitada en tu aplicación.
-- `MONGODB_URI`, `MONGODB_DB_NAME`: conexión de MongoDB.
-- `GROQ_API_KEY`: clave para transcribir notas de voz.
-- `GROQ_TRANSCRIPTION_MODEL`: `whisper-large-v3-turbo` por defecto.
-- `FFMPEG_BINARY`: `ffmpeg` por defecto; Docker instala el ejecutable.
-- `TEST_LINK_URL`: URL HTTPS para el botón; por defecto abre `https://www.whatsapp.com/`.
-- `TEST_TEMPLATE_NAME`: nombre exacto de una plantilla aprobada. Sin esta variable, solo se omite la prueba de plantilla.
-- `TEST_TEMPLATE_LANGUAGE`: idioma exacto aprobado, por defecto `es`.
-- `TEST_TEMPLATE_PARAMS`: lista JSON de textos para los parámetros del cuerpo, en orden; por ejemplo `["Cliente"]`. Usa `[]` si no tiene variables.
+Para iniciar el servicio en tu equipo con Docker, ejecuta `docker compose up --build`. MongoDB debe estar disponible desde el contenedor.
 
-La prueba de plantilla admite cuerpo con parámetros de texto; no construye cabeceras multimedia ni botones dinámicos. Si tu cuenta dispone de `hello_world` en `en_US`, puedes configurar ese nombre, ese idioma y `[]`; confirma primero que esté disponible en tu cuenta. La aceptación y entrega dependen de Meta. El flujo no programa mensajes fuera de la ventana de atención.
+## Prueba en WhatsApp
 
-`DEMO_ENABLED` ya no se utiliza. Las rutas `/demo` no existen.
+1. Escribe **hola** y pulsa **Iniciar recorrido**.
+2. Comparte tu ubicación. El bot guarda las coordenadas y devuelve un enlace a Google Maps.
+3. Envía una nota de voz. El bot devuelve la transcripción y elimina el audio temporal.
+4. Envía una foto, un video y un documento. El bot devuelve cada archivo por su identificador de WhatsApp.
+5. Escribe **enlace** para abrir una URL, **mapa** para recibir una ubicación de prueba o **plantilla** para probar una plantilla aprobada en Meta.
+6. Escribe **resumen** para ver cuántos mensajes de cada tipo se han guardado de tu número.
 
-## Ejecución y Render
+Puedes escribir **menú** u **opciones** en cualquier momento. Para cambiar la URL del botón, configura `TEST_LINK_URL`. Para probar una plantilla, completa `TEST_TEMPLATE_NAME` y `TEST_TEMPLATE_LANGUAGE`. En `TEST_TEMPLATE_PARAMS`, usa una lista JSON con los valores de texto del cuerpo en el orden de la plantilla, o `[]` si no tiene parámetros.
 
-Desde `bot-happy`, con Python 3.11 o superior y FFmpeg instalado:
+## Dónde está el código
 
-    pip install -r requirements.txt
-    uvicorn app.main:app --host 0.0.0.0 --port 8000
+| Archivo | Qué hace |
+| --- | --- |
+| [`main.py`](app/main.py) | Verifica y recibe los eventos de Meta. |
+| [`recepcion.py`](app/recepcion.py) | Procesa cada mensaje, lo guarda y coordina la respuesta. |
+| [`flujo.py`](app/flujo.py) | Define el menú, las opciones y las respuestas del recorrido. |
+| [`mensajeria.py`](app/mensajeria.py) y [`transcripcion.py`](app/transcripcion.py) | Envían mensajes a WhatsApp y convierten las notas de voz a texto. |
+| [`base_de_datos.py`](app/base_de_datos.py) y [`trazabilidad.py`](app/trazabilidad.py) | Conectan con MongoDB y registran lo que ocurre con cada mensaje. |
 
-Con Docker:
+Para ejecutar las pruebas automatizadas:
 
-    docker compose build
-    docker compose up
-
-Compose no inicia MongoDB. Para una instancia de Windows usa una URI accesible desde el contenedor, como `mongodb://host.docker.internal:27017`, o MongoDB Atlas.
-
-En Render despliega este código con el Dockerfile, conserva las variables actuales y configura las opciones `TEST_*` que quieras usar. En Meta configura la URL HTTPS terminada en `/webhook`, suscribe `messages` y usa tu teléfono como destinatario autorizado si trabajas con un número de prueba. Cuando el servicio esté activo, envía **hola** por WhatsApp. No hace falta habilitar una demo.
-
-## Datos y trazabilidad
-
-La colección `submissions` guarda un documento por ID de mensaje de WhatsApp:
-
-- Remitente, tipo, fecha de recepción y timestamp de WhatsApp.
-- Ubicación validada o transcripción, según el tipo.
-- `media`: ID, MIME, hash y nombre/pie cuando existen para fotos, videos y documentos.
-- `selection`: comando o ID de la opción elegida. El texto libre puede quedar aquí hasta 256 caracteres.
-- `reply` o `response_payload`: contenido de la respuesta.
-- `response_state`, `acknowledged` y `whatsapp_response`: reserva de envío, aceptación e ID devuelto por Meta.
-
-Los archivos de foto, video y documento se devuelven usando su ID de Meta: no se descargan ni se almacenan en Cloudinary o en disco. Los ID no constituyen un archivo permanente. Solo se conserva el texto del audio; sus archivos temporales se eliminan incluso si ocurre un error. El audio tiene un límite de 20 MB antes y después de convertirlo.
-
-Los logs JSON permiten seguir `webhook.received`, `message.processing`, `message.saved`, `whatsapp.request`, `whatsapp.response` y `response.sent`. Filtra por `trace_id` o `message_id`. Las notificaciones de estado de Meta se registran en el evento entrante y no generan respuestas. `acknowledged` significa aceptación por Meta, no entrega al teléfono.
-
-`LOG_JSON_PAYLOADS=true` muestra cuerpos completos, incluidos teléfonos y datos enviados. Usa `false` para ocultar los cuerpos en los eventos. No se registran cabeceras Authorization ni archivos binarios.
-
-Cada respuesta se reserva atómicamente antes de enviarla. Los estados `sending`, `sent` y `unknown` impiden repetir envíos por reintentos del mismo mensaje. Ante un timeout, revisa el registro antes de reenviar manualmente. Envía un mensaje nuevo para repetir una prueba.
-
-La transcripción se ejecuta mientras el webhook espera. Para alto volumen se requiere una cola persistente. Dos entregas simultáneas del mismo audio todavía pueden repetir la transcripción, aunque la reserva evita una segunda respuesta. Las colecciones antiguas del catálogo se conservan; no ejecutes `app.scripts.seed_catalog`, que borra y reemplaza el catálogo.
-
-## Pruebas
-
-    pip install -r requirements-dev.txt
-    python -m unittest discover -s tests -v
-
-Las pruebas sustituyen MongoDB, Meta y Groq. El recorrido automatizado entra por el webhook firmado y verifica los JSON que se enviarían por el transporte HTTP real, sin enviar mensajes a personas. La validación en un teléfono requiere desplegar el servicio con las credenciales configuradas.
-
-Referencia: [mensajes de documento por ID en la colección oficial de Meta](https://www.postman.com/meta/whatsapp-business-platform/request/zjtbdpz/send-document-message-by-id).
+```sh
+pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
+```

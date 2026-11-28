@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 with patch.dict(os.environ, {"MONGODB_URI": "", "PYTHON_DOTENV_DISABLED": "1"}):
     from fastapi.testclient import TestClient
-    from app import intake, main, workflow
+    from app import recepcion, main, flujo
 from test_intake import MemoryCollection
 
 
@@ -44,9 +44,9 @@ class WorkflowTests(unittest.TestCase):
         env = {"WHATSAPP_APP_SECRET": "secret", "WHATSAPP_PHONE_NUMBER_ID": "phone",
                "WHATSAPP_TOKEN": "token", "TEST_TEMPLATE_NAME": "approved_test",
                "TEST_TEMPLATE_LANGUAGE": "es", "TEST_TEMPLATE_PARAMS": '["Cliente"]'}
-        with patch.dict(os.environ, env), patch.object(intake, "submissions_collection", self.db), \
-             patch.object(intake, "transcribe_audio", return_value="Necesito ayuda") as transcribe, \
-             patch("app.messaging.requests.post", return_value=response) as post:
+        with patch.dict(os.environ, env), patch.object(recepcion, "coleccion_mensajes", self.db), \
+             patch.object(recepcion, "transcribir_audio", return_value="Necesito ayuda") as transcribe, \
+             patch("app.mensajeria.requests.post", return_value=response) as post:
             self.receive("text", text={"body": "hola"})
             self.assertEqual(post.call_args.kwargs["json"]["interactive"]["type"], "button")
             self.receive("interactive", interactive={"type": "button_reply", "button_reply": {"id": "tipos", "title": "ignorar"}})
@@ -78,21 +78,21 @@ class WorkflowTests(unittest.TestCase):
 
     def test_summary_is_scoped_to_sender(self):
         self.db.documents = {"other": {"from_number": "other", "type": "image"}}
-        self.assertNotIn("image:", workflow.route("resumen", "me", self.db)["text"]["body"])
+        self.assertNotIn("image:", flujo.elegir_respuesta("resumen", "me", self.db)["text"]["body"])
 
     def test_template_missing_or_invalid_configuration_is_explained(self):
         with patch.dict(os.environ, {"TEST_TEMPLATE_NAME": ""}):
-            self.assertIn("TEST_TEMPLATE_NAME", workflow.route("plantilla", "me", self.db)["text"]["body"])
+            self.assertIn("TEST_TEMPLATE_NAME", flujo.elegir_respuesta("plantilla", "me", self.db)["text"]["body"])
         with patch.dict(os.environ, {"TEST_TEMPLATE_NAME": "test", "TEST_TEMPLATE_PARAMS": '{}'}):
-            self.assertIn("TEST_TEMPLATE_PARAMS", workflow.route("plantilla", "me", self.db)["text"]["body"])
+            self.assertIn("TEST_TEMPLATE_PARAMS", flujo.elegir_respuesta("plantilla", "me", self.db)["text"]["body"])
 
     def test_template_without_parameters_omits_components(self):
         with patch.dict(os.environ, {"TEST_TEMPLATE_NAME": "test", "TEST_TEMPLATE_PARAMS": '[]'}):
-            self.assertNotIn("components", workflow.route("plantilla", "me", self.db)["template"])
+            self.assertNotIn("components", flujo.elegir_respuesta("plantilla", "me", self.db)["template"])
 
     def test_unsupported_interactive_reply_returns_menu(self):
-        choice = workflow.selection({"type": "interactive", "interactive": {"type": "unknown"}})
-        self.assertEqual(workflow.route(choice, "me", self.db)["interactive"]["type"], "button")
+        choice = flujo.leer_seleccion({"type": "interactive", "interactive": {"type": "unknown"}})
+        self.assertEqual(flujo.elegir_respuesta(choice, "me", self.db)["interactive"]["type"], "button")
 
     def test_simulated_web_routes_are_removed(self):
         self.assertEqual(self.client.get("/demo").status_code, 404)
