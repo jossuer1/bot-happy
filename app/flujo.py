@@ -3,6 +3,8 @@
 import json
 import os
 
+from app.whatsapp_flows import crear_flow_atencion
+
 
 def crear_texto(cuerpo):
     return {"type": "text", "text": {"body": cuerpo[:4096], "preview_url": False}}
@@ -45,6 +47,7 @@ def mostrar_opciones():
         ("enlace", "Botón con enlace"),
         ("mapa", "Recibir mapa"),
         ("plantilla", "Recibir plantilla"),
+        ("flow", "WhatsApp Flows"),
         ("resumen", "Mi resumen"),
     ]
     return {
@@ -81,6 +84,11 @@ def crear_solicitud_ubicacion():
 
 
 def elegir_respuesta(seleccion, remitente, coleccion):
+    if seleccion == "flow":
+        try:
+            return crear_flow_atencion()
+        except ValueError:
+            return crear_texto("El formulario todavía no está configurado.")
     if seleccion in {"iniciar", "ubicacion", "tecnico"}:
         return crear_solicitud_ubicacion()
     if seleccion in {"tipos", "pagos"}:

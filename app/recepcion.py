@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 import math
 
 from app.base_de_datos import coleccion_mensajes
@@ -11,6 +11,7 @@ from app.mensajeria import (
 from app import flujo
 from app.transcripcion import transcribir_audio
 from app.trazabilidad import registrar_evento
+from app.whatsapp_flows import procesar_respuesta_flow, crear_confirmacion_flow
 
 
 def validar_ubicacion(ubicacion):
@@ -63,7 +64,16 @@ def procesar_mensaje(mensaje):
         "received_at": datetime.now(timezone.utc),
         "acknowledged": False,
     }
-    if tipo == "location":
+    if tipo == "interactive" and mensaje.get("interactive", {}).get("type") == "nfm_reply":
+        documento["interactive_type"] = "nfm_reply"
+        try:
+            datos_flow = procesar_respuesta_flow(mensaje)
+        except ValueError:
+            documento["reply"] = "No se pudo procesar el formulario. Intenta nuevamente."
+        else:
+            documento["flow_response"] = datos_flow
+            documento["reply"] = crear_confirmacion_flow(datos_flow)
+    elif tipo == "location":
         try:
             documento["location"] = validar_ubicacion(mensaje.get("location", {}))
         except ValueError:
